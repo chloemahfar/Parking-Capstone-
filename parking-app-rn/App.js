@@ -2,7 +2,6 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Keyboard, Linking, Platform, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
-import MapView, { Polyline } from "react-native-maps";
 import * as Location from "expo-location";
 import { StatusBar } from "expo-status-bar";
 import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
@@ -21,6 +20,14 @@ import { nearestFace, midpoint } from "./src/logic/geo";
 import { toLatLngs } from "./src/format";
 import * as storage from "./src/storage";
 import { ConfirmSheet, DetailsSheet, HomeSheet, ParkedSheet } from "./src/components/Sheets";
+
+let MapView = View;
+let Polyline = () => null;
+if (Platform.OS !== "web") {
+  const Maps = require("react-native-maps");
+  MapView = Maps.default;
+  Polyline = Maps.Polyline;
+}
 
 const BLOCK_DATA = require("./assets/blockfaces.json");
 const FACES = BLOCK_DATA.features.filter((f) => f.geometry && f.geometry.type === "LineString");
@@ -234,32 +241,42 @@ function ParkingScreen() {
   return (
     <View style={styles.root}>
       <StatusBar style="dark" />
-      <MapView
-        ref={mapRef}
-        style={StyleSheet.absoluteFill}
-        initialRegion={{ ...CONFIG.center, ...CONFIG.span }}
-        showsUserLocation
-        showsPointsOfInterests={false}
-        onPress={onMapPress}
-      >
-        {selectedFace ? (
-          <Polyline coordinates={LINES.get(selectedId)} strokeColor={COLORS.ink} strokeWidth={11} zIndex={0} />
-        ) : null}
-        {FACES.map((f) => {
-          const id = f.properties.id;
-          const status = scores.get(id).status;
-          return (
-            <Polyline
-              key={id}
-              coordinates={LINES.get(id)}
-              strokeColor={LINE_COLORS[status]}
-              strokeWidth={5}
-              lineDashPattern={status === "noparking" ? [6, 5] : undefined}
-              zIndex={1}
-            />
-          );
-        })}
-      </MapView>
+      {Platform.OS === "web" ? (
+        <View style={styles.webMapFallback}>
+          <Text style={styles.webMapEyebrow}>{CONFIG.areaName}</Text>
+          <Text style={styles.webMapTitle}>Street Parking</Text>
+          <Text style={styles.webMapText}>
+            Interactive maps are available in the iOS and Android apps. This browser preview can still show parking controls.
+          </Text>
+        </View>
+      ) : (
+        <MapView
+          ref={mapRef}
+          style={StyleSheet.absoluteFill}
+          initialRegion={{ ...CONFIG.center, ...CONFIG.span }}
+          showsUserLocation
+          showsPointsOfInterests={false}
+          onPress={onMapPress}
+        >
+          {selectedFace ? (
+            <Polyline coordinates={LINES.get(selectedId)} strokeColor={COLORS.ink} strokeWidth={11} zIndex={0} />
+          ) : null}
+          {FACES.map((f) => {
+            const id = f.properties.id;
+            const status = scores.get(id).status;
+            return (
+              <Polyline
+                key={id}
+                coordinates={LINES.get(id)}
+                strokeColor={LINE_COLORS[status]}
+                strokeWidth={5}
+                lineDashPattern={status === "noparking" ? [6, 5] : undefined}
+                zIndex={1}
+              />
+            );
+          })}
+        </MapView>
+      )}
 
       <View style={[styles.top, { top: insets.top + 8 }]} pointerEvents="box-none">
         <View style={styles.search}>
@@ -337,6 +354,23 @@ async function loadAspStatus() {
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: "#ECEAE5" },
+  webMapFallback: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: "#ECEAE5",
+    alignItems: "center",
+    justifyContent: "center",
+    padding: 32,
+  },
+  webMapEyebrow: { fontFamily: FONTS.bold, fontSize: 13, color: COLORS.blue, marginBottom: 8 },
+  webMapTitle: { fontFamily: FONTS.extrabold, fontSize: 36, color: COLORS.ink, marginBottom: 12 },
+  webMapText: {
+    maxWidth: 480,
+    fontFamily: FONTS.regular,
+    fontSize: 16,
+    lineHeight: 24,
+    color: "#4A4740",
+    textAlign: "center",
+  },
   top: { position: "absolute", left: 12, right: 12, gap: 8 },
   search: {
     flexDirection: "row",
